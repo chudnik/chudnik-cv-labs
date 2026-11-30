@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.18)
+project(mnist_labs LANGUAGES CXX CUDA)
+find_package(CUDAToolkit REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core)
+add_executable(mnist_lab lab2/mnist_lab.cpp lab2/gpu_mlp.cu)
+target_compile_features(mnist_lab PRIVATE cxx_std_17 cuda_std_17)
+target_include_directories(mnist_lab PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(mnist_lab PRIVATE ${OpenCV_LIBS} CUDA::cudart CUDA::cublas)
