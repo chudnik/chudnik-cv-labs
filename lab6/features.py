@@ -6,6 +6,7 @@ import numpy as np
 import soundfile as sf
 from scipy.fft import dct, rfft, rfftfreq
 
+from lab6.download import prepare
 from speech_audio import HOP, RATE, WINDOW, frames, noisy, read_audio
 import matplotlib.pyplot as plt
 
@@ -122,6 +123,7 @@ def distributions():
 
 
 def main():
+    prepare(DATA)
     OUT.mkdir(parents=True, exist_ok=True)
     clean = read_audio(DATA / "clean.wav")
     fig, ax = plt.subplots(figsize=(11, 3), layout="constrained")

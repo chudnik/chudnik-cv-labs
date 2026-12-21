@@ -7,6 +7,7 @@ from scipy.ndimage import maximum_filter1d, minimum_filter1d
 from scipy.signal import fftconvolve
 from sklearn.mixture import GaussianMixture
 
+from lab7.download import prepare
 from speech_audio import HOP, RATE, WINDOW, frames, noisy, read_audio
 import matplotlib.pyplot as plt
 
@@ -116,6 +117,7 @@ def distorted(x, rir, rng):
 
 
 def main():
+    prepare(DATA)
     OUT.mkdir(parents=True, exist_ok=True)
     splits = {}
     for split in ("train", "dev", "test"):
