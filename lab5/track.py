@@ -15,7 +15,30 @@ MODEL = Path("data/yolov4")
 OUTPUT = Path("results/lab5")
 
 
+def download_model():
+    """Получить только необходимые файлы COCO YOLOv4 без датасета COCO."""
+    base = "https://raw.githubusercontent.com/AlexeyAB/darknet/master/"
+    files = {
+        "cfg/yolov4.cfg": MODEL / "yolov4.cfg",
+        "data/coco.names": MODEL / "coco.names",
+        "https://github.com/AlexeyAB/darknet/releases/download/yolov4/yolov4.weights":
+            MODEL / "yolov4.weights",
+    }
+    MODEL.mkdir(parents=True, exist_ok=True)
+    for source, target in files.items():
+        if target.exists():
+            continue
+        url = source if source.startswith("https://") else base + source
+        temporary = target.with_suffix(target.suffix + ".part")
+        try:
+            urlretrieve(url, temporary)
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 def download_video():
+    download_model()
     DATA.mkdir(parents=True, exist_ok=True)
     archive = DATA / "DAVIS-2017-trainval-480p.zip"
     if not archive.exists():
