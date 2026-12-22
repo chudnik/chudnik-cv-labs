@@ -3,8 +3,9 @@
 import argparse
 import csv
 import json
+import time
 from pathlib import Path
-from urllib.request import urlretrieve
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 import cv2
@@ -22,9 +23,27 @@ def download(url, path):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(path.suffix + ".part")
-        print(f"Скачивание {url}", flush=True)
-        urlretrieve(url, temporary)
-        temporary.replace(path)
+        last_error = None
+        for attempt in range(3):
+            try:
+                print(f"Скачивание {url} (попытка {attempt + 1}/3)", flush=True)
+                request = Request(url, headers={"User-Agent": "timro-lab/1.0"})
+                with urlopen(request, timeout=90) as response, temporary.open("wb") as output:
+                    expected = response.headers.get("Content-Length")
+                    total = 0
+                    while chunk := response.read(1024 * 1024):
+                        output.write(chunk)
+                        total += len(chunk)
+                if not total or (expected and total != int(expected)):
+                    raise IOError(f"Неполная загрузка: получено {total} байт, ожидалось {expected}")
+                temporary.replace(path)
+                return
+            except (OSError, TimeoutError) as error:
+                last_error = error
+                temporary.unlink(missing_ok=True)
+                if attempt < 2:
+                    time.sleep(2 ** attempt)
+        raise RuntimeError(f"Не удалось скачать {url}: {last_error}") from last_error
 
 
 def select_images(coco):
@@ -49,13 +68,27 @@ def prepare():
     annotations = DATA / "annotations/instances_val2017.json"
     if not annotations.exists():
         archive = DATA / "annotations_trainval2017.zip"
-        download("http://images.cocodataset.org/annotations/annotations_trainval2017.zip", archive)
+        # Региональный HTTPS endpoint S3 обходит устаревший HTTP адрес COCO
+        # и сертификат wildcard, который не соответствует images.cocodataset.org.
+        download(
+            "https://s3.us-east-1.amazonaws.com/images.cocodataset.org/"
+            "annotations/annotations_trainval2017.zip",
+            archive,
+        )
         with ZipFile(archive) as file:
+            bad_file = file.testzip()
+            if bad_file:
+                raise IOError(f"Повреждён файл в архиве COCO: {bad_file}")
             file.extract("annotations/instances_val2017.json", DATA)
     coco = COCO(str(annotations))
     for image_id in select_images(coco):
         image = coco.imgs[image_id]
-        download(image["coco_url"], DATA / "images" / image["file_name"])
+        filename = image["file_name"]
+        image_url = (
+            "https://s3.us-east-1.amazonaws.com/images.cocodataset.org/"
+            f"val2017/{filename}"
+        )
+        download(image_url, DATA / "images" / filename)
 
 
 def evaluate(coco, predictions, image_ids):
@@ -81,7 +114,9 @@ def evaluate(coco, predictions, image_ids):
         usable = ~item["dtIgnore"][0]
         tp = np.count_nonzero(matches & usable)
         fp = np.count_nonzero(~matches & usable)
-        fn = np.count_nonzero((item["gtMatches"][0] == 0) & ~item["gtIgnore"])
+        # В разных версиях pycocotools gtIgnore может быть float или bool.
+        gt_ignore = np.asarray(item["gtIgnore"], dtype=bool)
+        fn = np.count_nonzero((item["gtMatches"][0] == 0) & ~gt_ignore)
         counts[item["image_id"]] += (tp, fp, fn)
     return counts
 
